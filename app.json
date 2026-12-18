@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "road-trip-bingo",
+    "name": "Road Trip Bingo",
     "slug": "road-trip-bingo",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -8,7 +8,8 @@
     "scheme": "roadtripbingo",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "supportsTablet": true
     },
     "android": {
       "adaptiveIcon": {

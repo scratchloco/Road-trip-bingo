@@ -1,98 +1,202 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AccessibilityInfo,
+  ActivityIndicator,
+  Alert,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
+import { BingoCell } from '@/components/bingo-cell';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { BingoColors, Spacing } from '@/constants/theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
+import {
+  CELL_COUNT,
+  FREE_INDEX,
+  GRID_SIZE,
+  createCard,
+  findBingoLines,
+  markedCount,
+  toggleCell,
+  winningCells,
+  type Card,
+} from '@/lib/bingo';
+import { loadCard, saveCard } from '@/lib/storage';
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
+const GAP = 6;
+const MAX_GRID_WIDTH = 640;
+
+export default function BingoScreen() {
+  const colors = BingoColors[useColorScheme() === 'dark' ? 'dark' : 'light'];
+  const { width } = useWindowDimensions();
+  const [card, setCard] = useState<Card | null>(null);
+  const previousLineCount = useRef(0);
+
+  // Restore the saved card on launch, or deal a new one.
+  useEffect(() => {
+    let cancelled = false;
+    loadCard().then((saved) => {
+      if (cancelled) return;
+      const initial = saved ?? createCard();
+      previousLineCount.current = findBingoLines(initial).length;
+      setCard(initial);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (card) saveCard(card);
+  }, [card]);
+
+  const lines = useMemo(() => (card ? findBingoLines(card) : []), [card]);
+  const highlighted = useMemo(() => (card ? winningCells(card) : new Set<number>()), [card]);
+
+  // Celebrate only when a new line is completed, not on every render.
+  useEffect(() => {
+    if (lines.length > previousLineCount.current) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      AccessibilityInfo.announceForAccessibility(
+        lines.length === 1 ? 'Bingo!' : `Bingo! ${lines.length} lines complete.`,
+      );
+    }
+    previousLineCount.current = lines.length;
+  }, [lines.length]);
+
+  const gridWidth = Math.min(width - Spacing.three * 2, MAX_GRID_WIDTH);
+  const cellSize = Math.floor((gridWidth - GAP * (GRID_SIZE - 1)) / GRID_SIZE);
+
+  function handleCellPress(index: number) {
+    if (!card) return;
+    Haptics.selectionAsync().catch(() => {});
+    setCard(toggleCell(card, index));
   }
-  if (Device.isDevice) {
+
+  function dealNewCard() {
+    previousLineCount.current = 0;
+    setCard(createCard());
+  }
+
+  function handleNewCard() {
+    if (!card || markedCount(card) === 0 || Platform.OS === 'web') {
+      dealNewCard();
+      return;
+    }
+    Alert.alert('Start a new card?', 'Your marked squares on this card will be cleared.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'New card', style: 'destructive', onPress: dealNewCard },
+    ]);
+  }
+
+  if (!card) {
     return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
+      <ThemedView style={styles.loading}>
+        <ActivityIndicator accessibilityLabel="Loading your bingo card" />
+      </ThemedView>
     );
   }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
-  return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
-}
 
-export default function HomeScreen() {
+  const spotted = markedCount(card);
+  const status =
+    lines.length > 0
+      ? lines.length === 1
+        ? 'BINGO! 🎉'
+        : `BINGO x${lines.length}! 🎉`
+      : `${spotted} of ${CELL_COUNT - 1} spotted`;
+
   return (
     <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
+      <SafeAreaView style={[styles.safeArea, { maxWidth: MAX_GRID_WIDTH + Spacing.three * 2 }]}>
+        <View style={styles.header}>
+          <ThemedText type="subtitle" accessibilityRole="header">
+            Road Trip Bingo
           </ThemedText>
-        </ThemedView>
+          <ThemedText
+            type="default"
+            themeColor={lines.length > 0 ? undefined : 'textSecondary'}
+            style={lines.length > 0 ? [styles.bingo, { color: colors.winning }] : undefined}
+            accessibilityLiveRegion="polite">
+            {status}
+          </ThemedText>
+        </View>
 
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
+        <View
+          style={[styles.grid, { width: gridWidth, gap: GAP }]}>
+          {card.map((cell, index) => (
+            <BingoCell
+              key={`${cell.item.id}-${index}`}
+              cell={cell}
+              size={cellSize}
+              isFree={index === FREE_INDEX}
+              isWinning={highlighted.has(index)}
+              onPress={() => handleCellPress(index)}
+            />
+          ))}
+        </View>
 
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
+        <Pressable
+          onPress={handleNewCard}
+          accessibilityRole="button"
+          accessibilityLabel="New card"
+          accessibilityHint="Deals a fresh bingo card"
+          style={({ pressed }) => [
+            styles.button,
+            { backgroundColor: colors.accent, opacity: pressed ? 0.8 : 1 },
+          ]}>
+          <ThemedText style={[styles.buttonText, { color: colors.accentText }]}>New card</ThemedText>
+        </Pressable>
       </SafeAreaView>
     </ThemedView>
   );
 }
 
 const styles = StyleSheet.create({
+  loading: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   container: {
     flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
+    alignItems: 'center',
   },
   safeArea: {
     flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
+    width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
+    paddingHorizontal: Spacing.three,
     gap: Spacing.four,
   },
-  title: {
-    textAlign: 'center',
+  header: {
+    alignItems: 'center',
+    gap: Spacing.one,
   },
-  code: {
-    textTransform: 'uppercase',
+  bingo: {
+    fontSize: 22,
+    fontWeight: '800',
   },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  button: {
+    minHeight: 48,
+    minWidth: 160,
+    paddingHorizontal: Spacing.four,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  buttonText: {
+    fontWeight: '700',
   },
 });

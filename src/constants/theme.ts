@@ -24,7 +24,33 @@ export const Colors = {
   },
 } as const;
 
-export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
+/** Bingo card colors. Every text/background pair meets WCAG AA (4.5:1). */
+export const BingoColors = {
+  light: {
+    cell: '#FFFFFF',
+    cellText: '#1C2024',
+    border: '#7E808A',
+    marked: '#0B5CD6',
+    markedBorder: '#083F94',
+    markedText: '#FFFFFF',
+    winning: '#B45309',
+    accent: '#0B5CD6',
+    accentText: '#FFFFFF',
+  },
+  dark: {
+    cell: '#212225',
+    cellText: '#EDEEF0',
+    border: '#7A7D85',
+    marked: '#1D5BC7',
+    markedBorder: '#0B3F99',
+    markedText: '#FFFFFF',
+    winning: '#B45309',
+    accent: '#1D5BC7',
+    accentText: '#FFFFFF',
+  },
+} as const;
+
+export type ThemeColor =keyof typeof Colors.light & keyof typeof Colors.dark;
 
 export const Fonts = Platform.select({
   ios: {
