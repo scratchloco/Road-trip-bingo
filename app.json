@@ -40,6 +40,12 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "owner": "scratchloco",
+    "extra": {
+      "eas": {
+        "projectId": "30bcd99e-6390-4497-b698-df2f543ba66d"
+      }
     }
   }
 }
